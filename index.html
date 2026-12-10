@@ -387,11 +387,18 @@
     border-left: 3px solid var(--accent);
   }
   .detail-note {
-    font-family: 'Songti SC', 'STSong', 'SimSun', serif;
+    font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
     font-size: 15px; line-height: 1.8; color: var(--text-primary); text-align: left;
   }
   .detail-note p { margin-bottom: 1.2em; text-indent: 0; line-height: 1.8; }
-  .detail-note em { font-style: normal; line-height: inherit; vertical-align: baseline; }
+  .detail-note p:first-child::first-letter {
+    font-size: 3em; font-weight: 400; float: left;
+    line-height: 0.85; margin-right: 8px; margin-top: 4px;
+    margin-bottom: 0;
+    font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+    color: var(--text-primary);
+  }
+  .detail-note em { font-style: italic; }
   .detail-note mark { background: var(--highlight-bg); padding: 1px 2px; border-radius: 2px; }
   [data-theme="dark"] .detail-note mark { color: #fff; font-style: italic; }
 
