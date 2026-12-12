@@ -394,8 +394,8 @@
       <div class="wish-input-wrap">
         <input class="wish-input" type="text" id="wishInput" placeholder="写下你想看的书...书屋将不定期掉落许愿笔记🪄" autocomplete="off" enterkeyhint="send">
       </div>
-      <button class="wish-submit" type="button" onclick="submitWish()">许个愿 →</button>
-      <div class="wish-done" id="wishDone">愿望已飞出 🪄</div>
+      <button id="wishSubmit" class="wish-submit" type="button" onclick="submitWish()">许个愿 →</button>
+      <div class="wish-done" id="wishDone" role="status" aria-live="polite">愿望已飞出 🪄</div>
     </div>
   </div>
 
@@ -466,8 +466,16 @@
 
     var displayText = wish.text;
     if (displayText && !displayText.match(/^[《]/)) displayText = '《' + displayText + '》';
-    var countHTML = wish.count > 1 ? '<span class="wish-count">+' + wish.count + '</span>' : '';
-    card.innerHTML = '<div class="wish-card-text">' + displayText + countHTML + '</div>';
+    var content = document.createElement('div');
+    content.className = 'wish-card-text';
+    content.textContent = displayText;
+    if (wish.count > 1) {
+      var badge = document.createElement('span');
+      badge.className = 'wish-count';
+      badge.textContent = '+' + wish.count;
+      content.appendChild(badge);
+    }
+    card.appendChild(content);
 
     var br = ((i % 5) - 2) * 1.2;
     card.style.setProperty('--base-rotate', br + 'deg');
@@ -498,17 +506,47 @@
     });
   }
 
-  function submitWish() {
+  var wishSending = false;
+  var wishNoticeTimer;
+  async function submitWish() {
     var input = document.getElementById('wishInput');
     var text = input.value.trim();
-    if (!text) return;
-
-    // Send to FormSubmit
-    fetch('https://formsubmit.co/ajax/c236d26241ab1342c16666fe3a28a2ef', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ wish: text, _subject: '有求必应书屋 · 新许愿', _captcha: 'false', _template: 'table' })
-    });
+    if (!text || wishSending) return;
+    var button = document.getElementById('wishSubmit');
+    var notice = document.getElementById('wishDone');
+    clearTimeout(wishNoticeTimer);
+    notice.classList.remove('visible');
+    wishSending = true;
+    button.disabled = true;
+    input.readOnly = true;
+    var accepted = false;
+    var controller = new AbortController();
+    var timeout = setTimeout(function() { controller.abort(); }, 15000);
+    try {
+      var response = await fetch('https://formsubmit.co/ajax/c236d26241ab1342c16666fe3a28a2ef', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ wish: text, _subject: '有求必应书屋 · 新许愿', _captcha: 'false', _template: 'table' })
+      });
+      if (response.ok) {
+        var result = await response.json();
+        accepted = !!result && (result.success === true || result.success === 'true');
+      }
+    } catch (error) {
+      // The request was not confirmed. Leave the draft in place.
+    } finally {
+      clearTimeout(timeout);
+      wishSending = false;
+      button.disabled = false;
+      input.readOnly = false;
+    }
+    if (!accepted) {
+      notice.textContent = '未能确认发送成功，原文已保留，可以重试。';
+      notice.classList.add('visible');
+      return;
+    }
+    notice.textContent = '愿望已飞出 🪄';
 
     // Save locally
     var local = getLocalWishes();
@@ -535,16 +573,19 @@
     });
     var displayText = text;
     if (displayText && !displayText.match(/^[《]/)) displayText = '《' + displayText + '》';
-    card.innerHTML = '<div class="wish-card-text">' + displayText + '</div>';
+    var content = document.createElement('div');
+    content.className = 'wish-card-text';
+    content.textContent = displayText;
+    card.appendChild(content);
     wall.appendChild(card);
 
     input.value = '';
     document.getElementById('wishDone').classList.add('visible');
-    setTimeout(function() { document.getElementById('wishDone').classList.remove('visible'); }, 3000);
+    wishNoticeTimer = setTimeout(function() { notice.classList.remove('visible'); }, 3000);
   }
 
   document.getElementById('wishInput').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { e.preventDefault(); submitWish(); }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitWish(); }
   });
 
   

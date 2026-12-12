@@ -530,7 +530,7 @@
         
         <input type="text" id="commentInput" class="wish-input" placeholder="写点什么..." style="max-width:100%;">
         <button id="commentSubmit" class="wish-submit" onclick="submitComment()">发送 →</button>
-        <div id="commentDone" class="wish-done" style="font-family:'Noto Serif SC','Source Serif 4',Georgia,serif;font-size:14px;">已发送 🪄</div>
+        <div id="commentDone" role="status" aria-live="polite" class="wish-done" style="font-family:'Noto Serif SC','Source Serif 4',Georgia,serif;font-size:14px;">已发送 🪄</div>
       </div>
     </div>
   </div>
@@ -825,27 +825,62 @@
   handleHash();
 
   // Comment submit
-  function submitComment() {
+  var commentSending = false;
+  var commentNoticeTimer;
+  async function submitComment() {
     var input = document.getElementById('commentInput');
     var text = input.value.trim();
-    if (!text || !currentBookId) return;
+    if (!text || !currentBookId || commentSending) return;
+    var submittedBookId = currentBookId;
+    var button = document.getElementById('commentSubmit');
+    var notice = document.getElementById('commentDone');
+    clearTimeout(commentNoticeTimer);
+    notice.classList.remove('visible');
+    commentSending = true;
+    button.disabled = true;
+    input.readOnly = true;
+    var accepted = false;
+    var controller = new AbortController();
+    var timeout = setTimeout(function() { controller.abort(); }, 15000);
     var book = booksData.find(function(b){ return b.id === currentBookId; });
-    fetch('https://formsubmit.co/ajax/c236d26241ab1342c16666fe3a28a2ef', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({
-        comment: text,
-        book: book ? book.title : currentBookId,
-        _subject: '有求必应书屋 · 新评论 - 《' + (book ? book.title : currentBookId) + '》',
-        _captcha: 'false',
-        _template: 'table'
-      })
-    });
+    try {
+      var response = await fetch('https://formsubmit.co/ajax/c236d26241ab1342c16666fe3a28a2ef', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          comment: text,
+          book: book ? book.title : currentBookId,
+          _subject: '有求必应书屋 · 新评论 - 《' + (book ? book.title : currentBookId) + '》',
+          _captcha: 'false',
+          _template: 'table'
+        })
+      });
+      if (response.ok) {
+        var result = await response.json();
+        accepted = !!result && (result.success === true || result.success === 'true');
+      }
+    } catch (error) {
+      // The request was not confirmed. Leave the draft in place.
+    } finally {
+      clearTimeout(timeout);
+      commentSending = false;
+      button.disabled = false;
+      input.readOnly = false;
+    }
+    if (submittedBookId !== currentBookId) return;
+    if (!accepted) {
+      notice.textContent = '未能确认发送成功，原文已保留，可以重试。';
+      notice.classList.add('visible');
+      return;
+    }
+    notice.textContent = '已发送 🪄';
     input.value = '';
     input.style.display = 'none';
     document.getElementById('commentSubmit').style.display = 'none';
     document.getElementById('commentDone').classList.add('visible');
-    setTimeout(function() {
+    commentNoticeTimer = setTimeout(function() {
+      if (submittedBookId !== currentBookId) return;
       document.getElementById('commentDone').classList.remove('visible');
       input.style.display = '';
       document.getElementById('commentSubmit').style.display = 'inline-flex';
@@ -853,7 +888,7 @@
   }
 
   document.getElementById('commentInput').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { e.preventDefault(); submitComment(); }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitComment(); }
   });
 
 
